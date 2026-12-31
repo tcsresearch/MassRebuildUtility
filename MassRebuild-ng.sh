@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+MRT_Version="0.1"
+
+######################################################################################################
+# Configuration #                                                                                    #
+######################################################################################################
+
+# Defaults (can be overridden via environment variables or CLI flags)
+SRPMS_DIR="${SRPMS_DIR:-$PWD/srpms}"
+RESULT_DIR="${RESULT_DIR:-$PWD/results}"
+MOCK_ROOT="${MOCK_ROOT:-fedora-45-x86_64}"
+FAILED_LOG=""
+GPG_KEY="${GPG_KEY:-}"
+SIGN_RPMS=false
+RESIGN_REPO=false
+RETRY_MODE=false
+FORCE_REBUILD=false
+DRY_RUN=false
+
+######################################################################################################
+# Colors #                                                                                           #
+######################################################################################################
+
 # Load color helpers if available (override path via COLOR_FUNC_FILE env var)
 COLOR_FUNC_FILE="${COLOR_FUNC_FILE:-$HOME/.local/lib/bash/ColorTerm-Setup.bfunc}"
 if [[ -f "$COLOR_FUNC_FILE" ]]; then
@@ -10,6 +32,10 @@ if [[ -f "$COLOR_FUNC_FILE" ]]; then
         EnableColors
     fi
 fi
+
+######################################################################################################
+# Logging Functions #                                                                                #
+######################################################################################################
 
 # Logging wrappers using cecho when available, falling back to plain printf
 log_info() {
@@ -44,17 +70,9 @@ log_err() {
     fi
 }
 
-# Defaults (can be overridden via environment variables or CLI flags)
-SRPMS_DIR="${SRPMS_DIR:-$PWD/srpms}"
-RESULT_DIR="${RESULT_DIR:-$PWD/results}"
-MOCK_ROOT="${MOCK_ROOT:-fedora-45-x86_64}"
-FAILED_LOG=""
-GPG_KEY="${GPG_KEY:-}"
-SIGN_RPMS=false
-RESIGN_REPO=false
-RETRY_MODE=false
-FORCE_REBUILD=false
-DRY_RUN=false
+######################################################################################################
+# Usage Function #                                                                                   #
+######################################################################################################
 
 usage() {
     cat <<EOF
@@ -77,6 +95,10 @@ Options:
   -h, --help            Show this help message and exit
 EOF
 }
+
+######################################################################################################
+# Miscellaneous Functions #                                                                          #
+######################################################################################################
 
 # Helper to validate flag arguments
 require_arg() {
@@ -118,6 +140,10 @@ check_dependencies() {
         exit 1
     fi
 }
+
+######################################################################################################
+# Package Handling Functions #                                                                       #
+######################################################################################################
 
 # Extract package NVRA name without subshell forks
 get_pkg_name() {
@@ -207,6 +233,11 @@ sign_rpms() {
         fi
     fi
 }
+
+
+######################################################################################################
+# Main Program #                                                                                     #
+######################################################################################################
 
 # 1. Parse command-line arguments
 while [[ $# -gt 0 ]]; do
