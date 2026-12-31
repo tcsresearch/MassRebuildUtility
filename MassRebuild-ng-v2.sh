@@ -15,7 +15,6 @@ PreLoader_File="AdvPreLoader_ShChk-v26104.sh"
     else
         echo "	ERROR: File not found: $PreLoader_File "
     fi
-}
 
 ######################################################################################################
 # Colors #                                                                                           #
