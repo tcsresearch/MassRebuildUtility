@@ -67,9 +67,9 @@ Options:
   --result-dir <dir>    Directory for built RPMs and local repo (default: \$PWD/results)
   --mock-root <root>    Mock chroot configuration name (default: fedora-45-x86_64)
   --failed-log <file>   Custom path for failed SRPMs log (default: <result-dir>/failed_srpms.log)
-  --sign                Sign newly built binary RPMs with rpmsign --addsign
+  --sign                Sign newly built binary RPMs with rpmsign --addsign and verify signatures
   --gpg-key <id>        Key ID/fingerprint for rpmsign --key-id (implies --sign)
-  --resign-repo         Also sign already-built/skipped RPMs under <result-dir>
+  --resign-repo         Also sign and verify already-built/skipped RPMs under <result-dir>
   --retry-failed        Rebuild only the SRPMs listed in the failure log
   --force               Ignore previously built RPMs and rebuild all queued SRPMs
   --dry-run             Preview skipped, cleaned, and queued SRPMs without running mock
@@ -97,8 +97,12 @@ check_dependencies() {
         fi
     done
 
-    if [[ "$SIGN_RPMS" == true ]] && ! command -v rpmsign >/dev/null 2>&1; then
-        missing+=("rpmsign")
+    if [[ "$SIGN_RPMS" == true ]]; then
+        for cmd in rpmsign rpmkeys; do
+            if ! command -v "$cmd" >/dev/null 2>&1; then
+                missing+=("$cmd")
+            fi
+        done
     fi
 
     if (( ${#missing[@]} > 0 )); then
@@ -133,7 +137,34 @@ collect_binary_rpms() {
     fi
 }
 
-# Sign binary RPMs with rpmsign --addsign and refresh local repo metadata
+# Verify OpenPGP signatures on binary RPMs using rpmkeys --checksig
+verify_rpm_signatures() {
+    local -a rpm_files=("$@")
+    local rpm_file
+    local failed_verify=0
+
+    if (( ${#rpm_files[@]} == 0 )); then
+        return 0
+    fi
+
+    log_info "Verifying signatures on ${#rpm_files[@]} RPM(s) with rpmkeys --checksig..."
+    for rpm_file in "${rpm_files[@]}"; do
+        if ! rpmkeys --checksig "$rpm_file" >/dev/null 2>&1; then
+            log_err "Signature verification failed: $rpm_file"
+            rpmkeys --checksig "$rpm_file" >&2 || true
+            ((failed_verify++))
+        fi
+    done
+
+    if (( failed_verify > 0 )); then
+        log_err "$failed_verify RPM(s) failed signature verification (ensure your public key is imported into the RPM DB)."
+        return 1
+    fi
+
+    log_ok "Verified signatures on all ${#rpm_files[@]} RPM(s)."
+}
+
+# Sign binary RPMs with rpmsign --addsign, verify signatures, and refresh local repo metadata
 sign_rpms() {
     local -a rpm_files=("$@")
     local -a sign_opts=()
@@ -149,6 +180,7 @@ sign_rpms() {
     if [[ "$DRY_RUN" == true ]]; then
         log_warn "[DRY RUN] Would sign ${#rpm_files[@]} RPM(s) with rpmsign --addsign ${sign_opts[*]:-}"
         printf '  - %s\n' "${rpm_files[@]}"
+        log_info "[DRY RUN] Would verify signatures with: rpmkeys --checksig"
         if [[ -d "$RESULT_DIR/repodata" ]]; then
             log_info "[DRY RUN] Would refresh repo metadata with: createrepo_c --update \"$RESULT_DIR\""
         fi
@@ -162,6 +194,10 @@ sign_rpms() {
     fi
 
     log_ok "Signed ${#rpm_files[@]} RPM(s)."
+
+    if ! verify_rpm_signatures "${rpm_files[@]}"; then
+        return 1
+    fi
 
     if [[ -d "$RESULT_DIR/repodata" ]]; then
         log_info "Updating local repository metadata in $RESULT_DIR..."
@@ -267,6 +303,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+
 # Run dependency checks unless only previewing with --dry-run
 if [[ "$DRY_RUN" == false ]]; then
     check_dependencies
@@ -338,6 +375,7 @@ for srpm in "${candidate_srpms[@]}"; do
 done
 
 log_info "Queued ${#to_build[@]} SRPM(s) for chain build on $MOCK_ROOT ($skipped skipped)."
+
 # 4. Preview and exit if --dry-run is active
 if [[ "$DRY_RUN" == true ]]; then
     if (( ${#to_build[@]} > 0 )); then
@@ -396,7 +434,7 @@ if (( ${#to_build[@]} > 0 )); then
     done
 fi
 
-# 7. Sign RPMs if requested
+# 7. Sign and verify RPMs if requested
 sign_status=0
 if [[ "$SIGN_RPMS" == true ]]; then
     if [[ "$RESIGN_REPO" == true ]]; then
