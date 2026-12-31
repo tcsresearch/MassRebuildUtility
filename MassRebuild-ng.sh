@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+# shellcheck source=/dev/null
+
 MRT_Version="0.1"
 
 ######################################################################################################
