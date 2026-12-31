@@ -1,0 +1,29 @@
+#!/bin/env bash
+
+# shellcheck source=/dev/null
+
+######################################################################################################
+# Usage Function #                                                                                   #
+######################################################################################################
+
+usage() {
+    cat <<EOF
+Usage: ${0##*/} [OPTIONS]
+
+Batch-build SRPMs in dependency order using mock --chain.
+
+Options:
+  --srpms-dir <dir>     Directory containing source RPMs (default: \$PWD/srpms)
+  --result-dir <dir>    Directory for built RPMs and local repo (default: \$PWD/results)
+  --mock-root <root>    Mock chroot configuration name (default: fedora-45-x86_64)
+  --failed-log <file>   Custom path for failed SRPMs log (default: <result-dir>/failed_srpms.log)
+  --sign                Sign newly built binary RPMs with rpmsign --addsign and verify signatures
+  --gpg-key <id>        Key ID/fingerprint for rpmsign --key-id (implies --sign)
+  --resign-repo         Also sign and verify already-built/skipped RPMs under <result-dir>
+  --retry-failed        Rebuild only the SRPMs listed in the failure log
+  --force               Ignore previously built RPMs and rebuild all queued SRPMs
+  --dry-run             Preview skipped, cleaned, and queued SRPMs without running mock
+  --no-color            Disable colored terminal output
+  -h, --help            Show this help message and exit
+EOF
+}
