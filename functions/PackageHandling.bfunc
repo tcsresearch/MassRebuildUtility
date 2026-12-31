@@ -1,0 +1,97 @@
+#!/bin/env bash
+
+# shellcheck source=/dev/null
+
+######################################################################################################
+# Package Handling Functions #                                                                       #
+######################################################################################################
+
+# Extract package NVRA name without subshell forks
+get_pkg_name() {
+    local filename="${1##*/}"
+    filename="${filename%.src.rpm}"
+    filename="${filename%.srpm}"
+    printf '%s\n' "$filename"
+}
+
+# Collect binary RPMs (excluding SRPMs) under a directory into an array
+collect_binary_rpms() {
+    local target_dir="$1"
+    local -n out_arr="$2"
+    out_arr=()
+
+    if [[ -d "$target_dir" ]]; then
+        mapfile -d '' out_arr < <(find "$target_dir" -type f -name "*.rpm" ! -name "*.src.rpm" ! -name "*.srpm" -print0 2>/dev/null)
+    fi
+}
+
+# Verify OpenPGP signatures on binary RPMs using rpmkeys --checksig
+verify_rpm_signatures() {
+    local -a rpm_files=("$@")
+    local rpm_file
+    local failed_verify=0
+
+    if (( ${#rpm_files[@]} == 0 )); then
+        return 0
+    fi
+
+    log_info "Verifying signatures on ${#rpm_files[@]} RPM(s) with rpmkeys --checksig..."
+    for rpm_file in "${rpm_files[@]}"; do
+        if ! rpmkeys --checksig "$rpm_file" >/dev/null 2>&1; then
+            log_err "Signature verification failed: $rpm_file"
+            rpmkeys --checksig "$rpm_file" >&2 || true
+            ((failed_verify++))
+        fi
+    done
+
+    if (( failed_verify > 0 )); then
+        log_err "$failed_verify RPM(s) failed signature verification (ensure your public key is imported into the RPM DB)."
+        return 1
+    fi
+
+    log_ok "Verified signatures on all ${#rpm_files[@]} RPM(s)."
+}
+
+# Sign binary RPMs with rpmsign --addsign, verify signatures, and refresh local repo metadata
+sign_rpms() {
+    local -a rpm_files=("$@")
+    local -a sign_opts=()
+
+    if (( ${#rpm_files[@]} == 0 )); then
+        return 0
+    fi
+
+    if [[ -n "$GPG_KEY" ]]; then
+        sign_opts+=(--key-id "$GPG_KEY")
+    fi
+
+    if [[ "$DRY_RUN" == true ]]; then
+        log_warn "[DRY RUN] Would sign ${#rpm_files[@]} RPM(s) with rpmsign --addsign ${sign_opts[*]:-}"
+        printf '  - %s\n' "${rpm_files[@]}"
+        log_info "[DRY RUN] Would verify signatures with: rpmkeys --checksig"
+        if [[ -d "$RESULT_DIR/repodata" ]]; then
+            log_info "[DRY RUN] Would refresh repo metadata with: createrepo_c --update \"$RESULT_DIR\""
+        fi
+        return 0
+    fi
+
+    log_info "Signing ${#rpm_files[@]} RPM(s)..."
+    if ! rpmsign --addsign "${sign_opts[@]}" "${rpm_files[@]}"; then
+        log_err "RPM signing failed."
+        return 1
+    fi
+
+    log_ok "Signed ${#rpm_files[@]} RPM(s)."
+
+    if ! verify_rpm_signatures "${rpm_files[@]}"; then
+        return 1
+    fi
+
+    if [[ -d "$RESULT_DIR/repodata" ]]; then
+        log_info "Updating local repository metadata in $RESULT_DIR..."
+        if ! createrepo_c --update "$RESULT_DIR"; then
+            log_warn "Failed to update repodata in $RESULT_DIR"
+        fi
+    fi
+}
+
