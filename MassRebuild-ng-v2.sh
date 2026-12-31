@@ -2,6 +2,8 @@
 
 # shellcheck source=/dev/null
 
+MRT_Version="0.1"
+
 ### TODO: Sanity Checks / Sourcing of Functions / Config.
 
 ## TESTING: AdvPreLoader
