@@ -4,6 +4,31 @@
 
 ### TODO: Sanity Checks / Sourcing of Functions / Config.
 
+## TESTING: AdvPreLoader
+PreLoader_File="AdvPreLoader_ShChk-v26104.sh"
+
+ 	if [[ -f "$PreLoader_File" ]]; then
+    	echo "  Sourcing: $PreLoader_File "
+        sh "$PreLoader_File"
+    else
+        echo "	ERROR: File not found: $PreLoader_File "
+    fi
+}
+
+######################################################################################################
+# Colors #                                                                                           #
+######################################################################################################
+
+# Load color helpers if available (override path via COLOR_FUNC_FILE env var)
+COLOR_FUNC_FILE="${COLOR_FUNC_FILE:-$HOME/.local/lib/bash/ColorTerm-Setup.bfunc}"
+if [[ -f "$COLOR_FUNC_FILE" ]]; then
+    # shellcheck source=/dev/null
+    source "$COLOR_FUNC_FILE"
+    if declare -F EnableColors >/dev/null 2>&1; then
+        EnableColors
+    fi
+fi
+
 ######################################################################################################
 # Main Program #                                                                                     #
 ######################################################################################################
