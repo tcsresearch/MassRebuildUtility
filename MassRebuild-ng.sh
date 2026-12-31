@@ -333,13 +333,12 @@ for srpm in "${candidate_srpms[@]}"; do
             rm -rf "$pkg_result_dir"
         fi
     fi
-to_build+=("$srpm")
+
+    to_build+=("$srpm")
 done
+
 log_info "Queued ${#to_build[@]} SRPM(s) for chain build on $MOCK_ROOT ($skipped skipped)."
-
-
-##### Preview and exit if --dry-run is active #####
-
+# 4. Preview and exit if --dry-run is active
 if [[ "$DRY_RUN" == true ]]; then
     if (( ${#to_build[@]} > 0 )); then
         printf '\n'
@@ -368,8 +367,7 @@ if [[ "$DRY_RUN" == true ]]; then
     exit 0
 fi
 
-##### Run mock --chain with --recurse to resolve build dependencies automatically #####
-
+# 5. Run mock --chain with --recurse to resolve build dependencies automatically
 chain_status=0
 succeeded=0
 failed_srpms=()
@@ -380,53 +378,49 @@ if (( ${#to_build[@]} > 0 )); then
     mock -r "$MOCK_ROOT" --chain --localrepo="$RESULT_DIR" --recurse "${to_build[@]}" </dev/null
     chain_status=$?
 
-# 6. Audit results to see which packages succeeded vs. failed
+    # 6. Audit results to see which packages succeeded vs. failed
+    for srpm in "${to_build[@]}"; do
+        pkg_name=$(get_pkg_name "$srpm")
+        pkg_result_dir="$RESULT_DIR/$pkg_name"
 
-for srpm in "${to_build[@]}"; do
-    pkg_name=$(get_pkg_name "$srpm")
-    pkg_result_dir="$RESULT_DIR/$pkg_name"
-    pkg_rpms=()
-    collect_binary_rpms "$pkg_result_dir" pkg_rpms
-    if (( ${#pkg_rpms[@]} > 0 )); then
-        log_ok "Built: $pkg_name"
-        ((succeeded++))
-        newly_built_rpms+=("${pkg_rpms[@]}")
-    else
-        log_err "Build failed for $pkg_name"
-        failed_srpms+=("$srpm")
-    fi
-done
+        pkg_rpms=()
+        collect_binary_rpms "$pkg_result_dir" pkg_rpms
+        if (( ${#pkg_rpms[@]} > 0 )); then
+            log_ok "Built: $pkg_name"
+            ((succeeded++))
+            newly_built_rpms+=("${pkg_rpms[@]}")
+        else
+            log_err "Build failed for $pkg_name"
+            failed_srpms+=("$srpm")
+        fi
+    done
 fi
 
-##### Sign RPMs if Requested #####
-
+# 7. Sign RPMs if requested
 sign_status=0
-
 if [[ "$SIGN_RPMS" == true ]]; then
     if [[ "$RESIGN_REPO" == true ]]; then
         repo_rpms=()
         collect_binary_rpms "$RESULT_DIR" repo_rpms
         sign_rpms "${repo_rpms[@]}" || sign_status=$?
-else
-    sign_rpms "${newly_built_rpms[@]}" || sign_status=$?
+    else
+        sign_rpms "${newly_built_rpms[@]}" || sign_status=$?
+    fi
 fi
 
-#####  Update failure log and print final summary #####
-
+# 8. Update failure log and print final summary
 printf '\n==========================================\n'
 log_info "Chain Build Summary: $succeeded built, $skipped skipped, ${#failed_srpms[@]} failed (out of ${#candidate_srpms[@]})."
+
 if (( ${#failed_srpms[@]} > 0 )) || (( chain_status != 0 )) || (( sign_status != 0 )); then
     if (( ${#failed_srpms[@]} > 0 )); then
-        mkdir -p "${FAILED_LOG%/}"
+        mkdir -p "${FAILED_LOG%/*}"
         printf '%s\n' "${failed_srpms[@]}" > "$FAILED_LOG"
         log_err "Failed SRPM paths saved to: $FAILED_LOG"
-        log_info "Re-run failed builds with: ${0##/} --retry-failed --result-dir "$RESULT_DIR" --mock-root "$MOCK_ROOT" --failed-log "$FAILED_LOG""
+        log_info "Re-run failed builds with: ${0##*/} --retry-failed --result-dir \"$RESULT_DIR\" --mock-root \"$MOCK_ROOT\" --failed-log \"$FAILED_LOG\""
     fi
     exit 1
-    else
-        rm -f "$FAILED_LOG"
-        log_ok "All chain builds succeeded!"
+else
+    rm -f "$FAILED_LOG"
+    log_ok "All chain builds succeeded!"
 fi
-
-
-
