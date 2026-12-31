@@ -1,0 +1,40 @@
+#!/bin/env bash
+
+# shellcheck source=/dev/null
+
+######################################################################################################
+# Logging Functions #                                                                                #
+######################################################################################################
+
+# Logging wrappers using cecho when available, falling back to plain printf
+log_info() {
+    if declare -F cecho >/dev/null 2>&1; then
+        cecho cyan "[INFO] $*"
+    else
+        printf '[INFO] %s\n' "$*"
+    fi
+}
+
+log_ok() {
+    if declare -F cecho >/dev/null 2>&1; then
+        cecho green "[ OK ] $*"
+    else
+        printf '[ OK ] %s\n' "$*"
+    fi
+}
+
+log_warn() {
+    if declare -F cecho >/dev/null 2>&1; then
+        cecho yellow "[WARN] $*" >&2
+    else
+        printf '[WARN] %s\n' "$*" >&2
+    fi
+}
+
+log_err() {
+    if declare -F cecho >/dev/null 2>&1; then
+        cecho red "[ERROR] $*" >&2
+    else
+        printf '[ERROR] %s\n' "$*" >&2
+    fi
+}
