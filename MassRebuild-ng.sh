@@ -111,7 +111,8 @@ check_dependencies() {
         exit 1
     fi
 
-    if (( EUID != 0 )) && ! id -nG | grep -qw "mock"; then
+    # if (( EUID != 0 )) && ! id -nG | grep -qw "mock"; then
+    if (( EUID != 0 )) && ! grep -qw "mock" <<< "$(id -nG)"; then
         log_err "User '$USER' is not in the 'mock' group."
         log_info "Add yourself with: sudo usermod -aG mock \"$USER\" (then log out and back in)."
         exit 1
