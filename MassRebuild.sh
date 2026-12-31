@@ -40,9 +40,9 @@ function Disable_NullGlob() {
 ### Main Loop ###
 function DoMassRebuild() {
 	# for srpm in /path/to/srpms/*.src.rpm; do
-	for srpm in $SRPMS_DIR/*.src.rpm; do
+	for srpm in "$SRPMS_DIR"/*.src.rpm; do
 	#    	mock -r fedora-45-x86_64 --rebuild "$srpm" --resultdir="/path/to/output/$(basename "$srpm" .src.rpm)"
-		mock -r fedora-45-x86_64 --rebuild --chain --recurse "$srpm" --localrepo="RESULT_DIR/$(basename "$srpm" .src.rpm)"
+		mock -r fedora-45-x86_64 --rebuild --chain --recurse "$srpm" --localrepo="$RESULT_DIR/$(basename "$srpm" .src.rpm)"
 	done
 }
 
@@ -50,7 +50,7 @@ function DoMassRebuild() {
 function DoMassRebuild-v2() {
 	echo "Enabling nullglob..."
 	shopt -s nullglob
-	for srpm in $SRPMS_DIR/*.{src.rpm,srpm}; do
+	for srpm in "$SRPMS_DIR"/*.{src.rpm,srpm}; do
     		echo "=== Building: $srpm ==="
     		mock -r fedora-45-x86_64 --chain --recurse --rebuild "$srpm" --localrepo="$LOCAL_REPO_DIR/$(basename "$srpm" | sed -E 's/\.(src\.rpm|srpm)$//')"
 		done
